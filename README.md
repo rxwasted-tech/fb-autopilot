@@ -1,5 +1,16 @@
 # FB Autopilot — always online, nothing left running
 
+**Deployed and linked:**
+
+| | |
+|---|---|
+| site | https://fb-autopilot.netlify.app |
+| repo | https://github.com/rxwasted-tech/fb-autopilot |
+| runs | https://github.com/rxwasted-tech/fb-autopilot/actions/workflows/autopilot.yml |
+
+Nothing to deploy by hand — push to `main` and Netlify rebuilds, the cron picks
+up the rest. The panel's **Run now** button fires `repository_dispatch`.
+
 A site plus a scheduled runner that publishes the listing
 (`IPHONE 12 PRO MAX`, `Battery 78%`, `0555210867`, 5 photos) to Facebook groups
 in Algeria: it discovers new phone groups, joins the public ones, posts the
