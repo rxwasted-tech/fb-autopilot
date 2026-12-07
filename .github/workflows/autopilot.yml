@@ -1,0 +1,145 @@
+name: fb-autopilot
+
+# The always-on part. No PC, no VPS: this cron runs the same engine that posted
+# the live groups, headless, against the session stored on the Netlify site.
+
+on:
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+    inputs:
+      max_posts:
+        description: "Post cap for this run"
+        required: false
+        default: "25"
+      budget_min:
+        description: "Wall-clock budget (minutes)"
+        required: false
+        default: "45"
+      skip_harvest:
+        description: "Skip discovery, work the stored backlog only"
+        type: boolean
+        required: false
+        default: false
+      dry_run:
+        description: "Dry run (log targets, post nothing)"
+        type: boolean
+        required: false
+        default: false
+  repository_dispatch:
+    types: [run-now]
+
+concurrency:
+  group: fb-autopilot
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  batch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Playwright + Chromium
+        run: |
+          python -m pip install --upgrade pip
+          pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Pull session + state from the site
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+          SITE_TOKEN: ${{ secrets.SITE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SITE_URL:-}" ] || [ -z "${SITE_TOKEN:-}" ]; then
+            echo "::error::Set repo secrets SITE_URL and SITE_TOKEN (Settings -> Secrets and variables -> Actions)."
+            exit 1
+          fi
+          SITE_URL="${SITE_URL%/}"
+          echo "site: $SITE_URL"
+          H="x-site-token: $SITE_TOKEN"
+
+          code=$(curl -sS -o runner/fb_storage_state.json -w '%{http_code}' -H "$H" "$SITE_URL/api/session?raw=1")
+          echo "session: HTTP $code"
+          if [ "$code" != "200" ]; then
+            echo "::error::No session on the site. Open the site, upload fb-session.json under Session, then re-run."
+            exit 1
+          fi
+
+          python - <<'PY'
+          import json
+          d = json.load(open("runner/fb_storage_state.json", encoding="utf-8"))
+          names = {c["name"] for c in d.get("cookies", [])}
+          print(f"cookies={len(names)} c_user={'c_user' in names} xs={'xs' in names}")
+          if not ("c_user" in names and "xs" in names):
+              raise SystemExit("stored session has no c_user/xs — re-capture it")
+          PY
+
+          code=$(curl -sS -o runner/autopilot_state.json -w '%{http_code}' -H "$H" "$SITE_URL/api/state")
+          echo "state: HTTP $code"
+          if [ "$code" != "200" ]; then
+            echo "no remote state yet — seeded state in runner/state/seed_state.json is used"
+            rm -f runner/autopilot_state.json
+          fi
+
+      - name: Run the batch
+        working-directory: runner
+        env:
+          SESSION_FILE: fb_storage_state.json
+          SESSION_OUT: fb_storage_state.out.json
+          STATE_FILE: autopilot_state.json
+          MAX_POSTS: ${{ github.event.inputs.max_posts || '25' }}
+          BUDGET: ${{ github.event.inputs.budget_min || '45' }}
+          SKIP_HARVEST: ${{ github.event.inputs.skip_harvest || 'false' }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+        run: |
+          set -eu
+          ARGS="--max-posts $MAX_POSTS --budget-min $BUDGET"
+          [ "$SKIP_HARVEST" = "true" ] && ARGS="$ARGS --skip-harvest"
+          [ "$DRY_RUN" = "true" ] && ARGS="$ARGS --dry-run"
+          echo "python ci_run.py $ARGS"
+          python ci_run.py $ARGS
+
+      - name: Push state + refreshed session back to the site
+        if: always()
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+          SITE_TOKEN: ${{ secrets.SITE_TOKEN }}
+        run: |
+          set -uo pipefail
+          SITE_URL="${SITE_URL%/}"
+          H="x-site-token: $SITE_TOKEN"
+
+          if [ -f runner/autopilot_state.json ]; then
+            code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "$H" \
+              -H 'content-type: application/json' \
+              --data-binary @runner/autopilot_state.json "$SITE_URL/api/state")
+            echo "state push: HTTP $code"
+          fi
+
+          if [ -f runner/fb_storage_state.out.json ]; then
+            code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "$H" \
+              -H 'content-type: application/json' \
+              --data-binary @runner/fb_storage_state.out.json "$SITE_URL/api/session")
+            echo "session push: HTTP $code"
+          fi
+
+      - name: Keep the run record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: run-${{ github.run_number }}
+          path: |
+            runner/out/summary.json
+            runner/autopilot_state.json
+          retention-days: 30
+          if-no-files-found: warn
