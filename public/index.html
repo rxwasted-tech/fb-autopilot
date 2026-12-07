@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FB Autopilot</title>
+<style>
+  :root{
+    --bg:#0a0c11; --card:#12161f; --card2:#0d1118; --ink:#e8ecf2; --muted:#98a1af;
+    --line:#222a38; --accent:#4da3ff; --ok:#3ecf8e; --warn:#ffb84d; --err:#ff6b6b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:1000px;margin:28px auto 70px;padding:0 16px}
+  header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  h1{font-size:21px;margin:0;letter-spacing:-.01em}
+  .sub{color:var(--muted);font-size:13px;margin:6px 0 20px}
+  .badge{font-size:12px;padding:3px 9px;border-radius:999px;background:#1b2230;color:var(--muted);border:1px solid #232c3c}
+  .badge.ok{background:#0f2a21;color:var(--ok);border-color:#1c4a38}
+  .badge.err{background:#331a1d;color:var(--err);border-color:#512a2e}
+  .badge.warn{background:#33260f;color:var(--warn);border-color:#4d3a19}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .card h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#c9d1dd;margin:0 0 12px}
+  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+  @media(max-width:700px){.stats{grid-template-columns:repeat(3,1fr)}}
+  .stat{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px 11px}
+  .stat b{display:block;font-size:20px;line-height:1.2}
+  .stat span{color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.05em}
+  .stat.good b{color:var(--ok)} .stat.wait b{color:var(--warn)} .stat.bad b{color:var(--err)}
+  label{display:block;font-size:11px;font-weight:700;letter-spacing:.03em;color:#c3cbd7;text-transform:uppercase;margin:12px 0 5px}
+  input,select{width:100%;padding:9px 11px;border-radius:9px;border:1px solid #2f3847;background:#0b0f16;color:var(--ink);font:inherit}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+  .actions{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-top:14px}
+  button{background:var(--accent);color:#06101f;border:0;padding:10px 15px;border-radius:10px;font-weight:800;cursor:pointer;font-size:14px}
+  button.ghost{background:#212938;color:var(--ink)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .hint{color:var(--muted);font-size:12px;margin-top:6px}
+  .hint code{background:#0b0f16;border:1px solid #232c3c;border-radius:5px;padding:1px 5px;font-size:11.5px}
+  hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+  details summary{cursor:pointer;color:#c3cbd7;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+  .kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px dashed #1c2331;font-size:13px}
+  .kv:last-child{border-bottom:0}
+  .kv span{color:var(--muted)}
+  .msg{font-size:12.5px;margin-top:10px;min-height:18px}
+  .msg.ok{color:var(--ok)} .msg.err{color:var(--err)} .msg.warn{color:var(--warn)}
+  .cb{display:flex;align-items:center;gap:8px;font-size:13px;margin-top:12px;text-transform:none;letter-spacing:0;font-weight:600;color:var(--ink)}
+  .cb input{width:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>FB Autopilot</h1>
+    <span class="badge" id="bSite">site: …</span>
+    <span class="badge" id="bSession">session: …</span>
+    <span class="badge" id="bRunner">runner: GitHub Actions</span>
+  </header>
+  <p class="sub">Publishes the listing to Facebook groups in Algeria — discovering new groups, joining the public ones, posting the listing with photos. The runner is a scheduled GitHub Action, so nothing here has to stay on.</p>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Totals</h2>
+      <div class="stats">
+        <div class="stat"><b id="sDiscovered">–</b><span>discovered</span></div>
+        <div class="stat"><b id="sJoined">–</b><span>joined</span></div>
+        <div class="stat good"><b id="sPosted">–</b><span>posted</span></div>
+        <div class="stat wait"><b id="sPending">–</b><span>pending</span></div>
+        <div class="stat bad"><b id="sFailed">–</b><span>failed</span></div>
+      </div>
+
+      <h2 style="margin-top:18px">Last run</h2>
+      <div id="lastRun"><div class="kv"><span>no run recorded yet</span><b>–</b></div></div>
+
+      <div class="actions">
+        <button id="refresh" class="ghost">Refresh</button>
+        <a id="runsLink" target="_blank" rel="noopener" style="font-size:13px">open workflow runs ↗</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Run a batch now</h2>
+      <div class="row">
+        <div>
+          <label>Posts this run</label>
+          <input id="maxPosts" type="number" value="25" min="1" max="60">
+        </div>
+        <div>
+          <label>Budget (min)</label>
+          <input id="budget" type="number" value="45" min="5" max="60">
+        </div>
+      </div>
+      <label class="cb"><input id="skipHarvest" type="checkbox"> Skip discovery — work the stored backlog only</label>
+      <label class="cb"><input id="dryRun" type="checkbox"> Dry run — log targets, publish nothing</label>
+      <div class="actions">
+        <button id="runNow">Run now</button>
+        <span class="hint" id="runHint">Triggers <code>repository_dispatch</code> on the repo.</span>
+      </div>
+      <div class="msg" id="runMsg"></div>
+
+      <hr>
+
+      <h2>Session</h2>
+      <div class="hint" id="sessionText">Checking…</div>
+      <div class="actions">
+        <input id="sessionFile" type="file" accept=".json,application/json">
+        <button id="saveSession" class="ghost">Save session</button>
+      </div>
+      <div class="msg" id="sessionMsg"></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <details id="setupBox">
+      <summary>Setup</summary>
+      <div class="row3" style="margin-top:12px">
+        <div>
+          <label>Site token</label>
+          <input id="siteToken" type="password" placeholder="SITE_TOKEN" autocomplete="off">
+        </div>
+        <div>
+          <label>GitHub fine-grained PAT</label>
+          <input id="ghPat" type="password" placeholder="github_pat_…" autocomplete="off">
+        </div>
+        <div>
+          <label>Repo</label>
+          <input id="ghRepo" placeholder="owner/repo">
+        </div>
+      </div>
+      <div class="hint">The PAT needs <b>Actions: read and write</b> on that one repo only. Everything is stored in this browser's localStorage; nothing is sent anywhere except the site and api.github.com.</div>
+      <div class="actions">
+        <button id="saveSetup" class="ghost">Save setup</button>
+        <span class="msg" id="setupMsg"></span>
+      </div>
+    </details>
+  </div>
+</div>
+<script src="app.js" defer></script>
+</body>
+</html>
