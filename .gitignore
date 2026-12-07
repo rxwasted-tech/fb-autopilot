@@ -1,0 +1,12 @@
+node_modules/
+.netlify/
+fb-session.json
+.env
+*.log
+
+# runner byproducts — the real state lives on the site (Netlify Blobs)
+runner/autopilot_state.json
+runner/fb_storage_state.json
+runner/fb_storage_state.out.json
+runner/out/
+runner/__pycache__/
