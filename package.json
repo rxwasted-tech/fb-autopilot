@@ -1,0 +1,16 @@
+{
+  "name": "fb-autopilot",
+  "private": true,
+  "type": "module",
+  "description": "Always-online site + scheduled runner that publishes a listing to Facebook groups (Algeria).",
+  "scripts": {
+    "dev": "netlify dev",
+    "deploy": "netlify deploy --prod"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^8.1.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
